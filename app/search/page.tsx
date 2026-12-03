@@ -4,7 +4,7 @@ import Sidebar from "@/components/ui/sidebar";
 import Topbar from "@/components/ui/topbar";
 import Icon from "@/components/ui/icons"
 
-export default function Dashboard() {
+export default function Search() {
     return (
       <div className="min-h-screen bg-[#f3f6fb] lg:pl-49">
         <Topbar />
