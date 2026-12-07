@@ -1,6 +1,8 @@
 // Shared across requests and development hot reloads within this server process.
 // Multiple deployed instances require a shared rate-limit store such as Redis.
 const rateLimit = globalThis as typeof globalThis & { booksLastRequestAt?: number; booksSearchBusy?: boolean };
+const MAX_RESULTS = 100;
+const BATCH_SIZE = 40;
 
 type GoogleBook = {
     id?: string;
@@ -68,9 +70,10 @@ export async function GET(request: Request) {
 
     try {
         const volumes: GoogleBook[] = [];
-        // Google permits at most 40 results per call: request 40, 40, then 20.
-        for (let startIndex = 0; startIndex < 100; startIndex += 40) {
-            const batchSize = Math.min(40, 100 - startIndex);
+        // Advance by the actual response size; Google may return fewer than requested.
+        let startIndex = 0;
+        while (volumes.length < MAX_RESULTS) {
+            const batchSize = Math.min(BATCH_SIZE, MAX_RESULTS - volumes.length);
             const wait = Math.max(0, 1000 - (Date.now() - (rateLimit.booksLastRequestAt ?? 0)));
             if (startIndex > 0 && wait > 0) await new Promise(resolve => setTimeout(resolve, wait));
             rateLimit.booksLastRequestAt = Date.now();
@@ -91,35 +94,37 @@ export async function GET(request: Request) {
             }
             const data = await response.json() as { items?: GoogleBook[] };
             const items = data.items ?? [];
+            console.log("Google Books batch:", { startIndex, requested: batchSize, received: items.length });
+            if (items.length === 0) break;
             volumes.push(...items.slice(0, batchSize));
-            if (items.length < batchSize) break;
-            }
-            const books = volumes.map(volume => {
-                const info = volume.volumeInfo;
-                return {
-                    id: volume.id ?? "",
-                    title: info?.title ?? "Untitled book",
-                    authors: info?.authors ?? [],
-                    publishedDate: info?.publishedDate ?? "",
-                    description: info?.description?.replace(/<[^>]*>/g, "") ?? "",
-                    thumbnail: httpsLink(info?.imageLinks?.thumbnail),
-                    infoLink: httpsLink(info?.infoLink),
-                };
-                });
-                return reply({ books });
-            } catch (error) {
-                // Log only sanitized details, not the error object/stack or request URL.
-                console.error("Book search processing failed:", {
-                    name: error instanceof Error ? error.name : "Unknown",
-                    message: error instanceof Error
-                        ? error.message
-                            .split(apiKey).join("[REDACTED]")
-                            .split(encodeURIComponent(apiKey)).join("[REDACTED]")
-                            .replace(/https?:\/\/\S+/gi, "[URL REDACTED]")
-                        : "Unknown error",
-                });
-                return reply({ error: "Book search is unavailable or timed out. Please try again." }, 502);
-            } finally {
-                rateLimit.booksSearchBusy = false;
-            }
+            startIndex += items.length;
         }
+        const books = volumes.map(volume => {
+            const info = volume.volumeInfo;
+            return {
+                id: volume.id ?? "",
+                title: info?.title ?? "Untitled book",
+                authors: info?.authors ?? [],
+                publishedDate: info?.publishedDate ?? "",
+                description: info?.description?.replace(/<[^>]*>/g, "") ?? "",
+                thumbnail: httpsLink(info?.imageLinks?.thumbnail),
+                infoLink: httpsLink(info?.infoLink),
+            };
+        });
+        return reply({ books });
+    } catch (error) {
+        // Log only sanitized details, not the error object/stack or request URL.
+        console.error("Book search processing failed:", {
+            name: error instanceof Error ? error.name : "Unknown",
+            message: error instanceof Error
+                ? error.message
+                    .split(apiKey).join("[REDACTED]")
+                    .split(encodeURIComponent(apiKey)).join("[REDACTED]")
+                    .replace(/https?:\/\/\S+/gi, "[URL REDACTED]")
+                : "Unknown error",
+        });
+        return reply({ error: "Book search is unavailable or timed out. Please try again." }, 502);
+    } finally {
+        rateLimit.booksSearchBusy = false;
+    }
+}

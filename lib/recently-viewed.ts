@@ -10,7 +10,10 @@ export type Book = {
 
 const STORAGE_KEY = "acm-project:recently-viewed";
 const CHANGED_EVENT = "acm-project:recently-viewed-changed";
+const SAVED_STORAGE_KEY = "acm-project:saved-books";
+const SAVED_CHANGED_EVENT = "acm-project:saved-books-changed";
 export const MAX_RECENT_BOOKS = 6;
+export const MAX_SAVED_BOOKS = 10;
 
 export function subscribeToRecentBooks(callback: () => void) {
     window.addEventListener("storage", callback);
@@ -40,6 +43,14 @@ function safeUrl(value: unknown): value is string | null {
 }
 
 export function parseRecentBooks(snapshot: string | null): Book[] {
+    return parseBooks(snapshot, MAX_RECENT_BOOKS);
+}
+
+export function parseSavedBooks(snapshot: string | null): Book[] {
+    return parseBooks(snapshot, MAX_SAVED_BOOKS);
+}
+
+function parseBooks(snapshot: string | null, limit: number): Book[] {
     if (!snapshot) return [];
     try {
         const data: unknown = JSON.parse(snapshot);
@@ -56,7 +67,7 @@ export function parseRecentBooks(snapshot: string | null): Book[] {
             if (!identity || seen.has(identity)) continue;
             seen.add(identity);
             books.push(book);
-            if (books.length === MAX_RECENT_BOOKS) break;
+            if (books.length === limit) break;
         }
         return books;
     } catch {
@@ -76,6 +87,55 @@ export function recordViewedBook(book: Book): boolean {
         return true;
     } catch {
         // Tracking must never prevent the external book link from opening.
+        return false;
+    }
+}
+
+export function saveViewedBook(book: Book) : boolean {
+    try {
+        const current = parseSavedBooks(readSavedBooksSnapshot());
+        const identity = book.id || book.infoLink;
+        if (!identity) return false;
+        const existing = current.some(item => (item.id || item.infoLink) === identity);
+        if (!existing && current.length >= MAX_SAVED_BOOKS) return false;
+        const next = existing
+            ? current.map(item => (item.id || item.infoLink) === identity ? book : item)
+            : [...current, book];
+        window.localStorage.setItem(SAVED_STORAGE_KEY, JSON.stringify(next));
+        window.dispatchEvent(new Event(SAVED_CHANGED_EVENT));
+        return true;
+    } catch {
+        return false;
+    }
+}
+
+export function subscribeToSavedBooks(callback: () => void) {
+    window.addEventListener("storage", callback);
+    window.addEventListener(SAVED_CHANGED_EVENT, callback);
+    return () => {
+        window.removeEventListener("storage", callback);
+        window.removeEventListener(SAVED_CHANGED_EVENT, callback);
+    };
+}
+
+export function readSavedBooksSnapshot() {
+    try {
+        return window.localStorage.getItem(SAVED_STORAGE_KEY) ?? "[]";
+    } catch {
+        return "unavailable";
+    }
+}
+
+export function removeSavedBook(book: Book): boolean {
+    try {
+        const identity = book.id || book.infoLink;
+        if (!identity) return false;
+        const next = parseSavedBooks(readSavedBooksSnapshot())
+            .filter(item => (item.id || item.infoLink) !== identity);
+        window.localStorage.setItem(SAVED_STORAGE_KEY, JSON.stringify(next));
+        window.dispatchEvent(new Event(SAVED_CHANGED_EVENT));
+        return true;
+    } catch {
         return false;
     }
 }

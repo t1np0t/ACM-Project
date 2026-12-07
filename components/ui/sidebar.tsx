@@ -1,7 +1,6 @@
 "use client"
 
 import Link from "next/link";
-import type { ReactNode } from "react";
 import { usePathname } from "next/navigation" 
 import Icon from "@/components/ui/icons"
 
@@ -23,9 +22,10 @@ export default function Sidebar() {
             ["dashboard", "Dashboard", "/dashboard"],
             ["search", "Search", "/search"], // replace with correct page later
             ["clock", "Recently Viewed", "/recently-viewed"],
+            ["book", "Saved Books", "/saved-books"],
             ["sparkle", "AI Chat", "/ai-chat-bot"],
             ["notes", "Notes", "/notes"],
-          ].map(([icon, label, href], index) => {
+          ].map(([icon, label, href]) => {
             const currentSection = pathname === href || pathname.startsWith(`${href}/`);
 
             return (

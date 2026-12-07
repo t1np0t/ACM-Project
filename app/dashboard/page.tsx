@@ -70,7 +70,6 @@ export default function Dashboard() {
                                         <h3 className="text-sm leading-[19px] [overflow-wrap:anywhere]">{book.title}</h3>
                                         <p className="mt-1.5 text-[11px] text-[#798ba6]">{book.authors.join(", ") || "Unknown author"}</p>
                                         <p className="mt-1 text-[9px] text-[#1648e8]">Google Books</p>
-                                        {index === 0 && <p className="mt-1 text-[9px] text-[#798ba6]">Most recently viewed</p>}
                                     </div>
                                 </Link>
                             ))}

@@ -4,9 +4,10 @@ import Sidebar from "@/components/ui/sidebar";
 import Topbar from "@/components/ui/topbar";
 import Icon from "@/components/ui/icons"
 import Image from "next/image";
-import { Suspense, useEffect, useRef, useState, type FormEvent } from "react";
+import Link from "next/link";
+import { Suspense, useEffect, useMemo, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
 import { useSearchParams } from "next/navigation";
-import { recordViewedBook, type Book } from "@/lib/recently-viewed";
+import { MAX_SAVED_BOOKS, parseSavedBooks, readSavedBooksSnapshot, recordViewedBook, removeSavedBook, saveViewedBook, subscribeToSavedBooks, type Book } from "@/lib/recently-viewed";
 
 export default function Search() {
     return (
@@ -25,6 +26,10 @@ function SearchFromUrl() {
 }
 
 function SearchContent({ initialQuery, initialType }: { initialQuery: string; initialType: string }) {
+    const savedSnapshot = useSyncExternalStore(subscribeToSavedBooks, readSavedBooksSnapshot, () => null);
+    const savedBooks = useMemo(() => parseSavedBooks(savedSnapshot), [savedSnapshot]);
+    const savedIdentities = new Set(savedBooks.map(book => book.id || book.infoLink));
+    const storageReady = savedSnapshot !== null && savedSnapshot !== "unavailable";
     const [query, setQuery] = useState(initialQuery);
     const [searchType, setSearchType] = useState(initialType);
     const formRef = useRef<HTMLFormElement>(null);
@@ -55,6 +60,26 @@ function SearchContent({ initialQuery, initialType }: { initialQuery: string; in
     function rememberBook(book: Book) {
         if (!recordViewedBook(book)) {
             setMessage("The book link will open, but your browser couldn't save it to Recently Viewed.");
+        }
+    }
+
+    function saveBook(book: Book) {
+        const identity = book.id || book.infoLink;
+        const currentSaved = parseSavedBooks(readSavedBooksSnapshot());
+        if (currentSaved.some(item => (item.id || item.infoLink) === identity)) {
+            if (!window.confirm(`Remove “${book.title}” from Saved Books?`)) return;
+            setMessage(removeSavedBook(book)
+                ? ""
+                : "Your browser couldn't unsave this book. Please try again.");
+            return;
+        }
+        if (saveViewedBook(book)) {
+            setMessage("");
+        } else {
+            const current = parseSavedBooks(readSavedBooksSnapshot());
+            setMessage(current.length >= MAX_SAVED_BOOKS
+                ? `You can save up to ${MAX_SAVED_BOOKS} books. Remove a book from Saved Books to make room.`
+                : "Your browser couldn't save this book. Check that local storage is available.");
         }
     }
 
@@ -155,6 +180,10 @@ function SearchContent({ initialQuery, initialType }: { initialQuery: string; in
             </form>
           </section>
           <p role="status" className="mt-5 min-h-5 text-sm text-[#6f819f]">{loading ? "Searching Google Books..." : message}</p>
+          <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-[#6f819f]">
+            <span>{savedBooks.length} / {MAX_SAVED_BOOKS} books saved{savedBooks.length >= MAX_SAVED_BOOKS ? " — remove a saved book to make room." : ""}</span>
+            <Link href="/saved-books" className="font-medium text-[#284dce] hover:underline">View saved books</Link>
+          </div>
           <div ref={resultsRef} tabIndex={-1} aria-label="Book search results" className="scroll-mt-6 outline-none">
           {books.length > 0 && <p role="status" className="mt-4 text-sm text-[#6f819f]">Showing {(page - 1) * 10 + 1}–{Math.min(page * 10, books.length)} of {books.length} results</p>}
           {visibleBooks.map((book, index) => (
@@ -162,13 +191,26 @@ function SearchContent({ initialQuery, initialType }: { initialQuery: string; in
               {book.thumbnail ? (
                 <Image src={book.thumbnail} alt={`${book.title} cover`} width={128} height={192} unoptimized className="h-48 w-32 shrink-0 rounded object-contain" />
               ) : <div className="flex h-48 w-32 shrink-0 items-center justify-center rounded bg-[#eaf0ff] text-sm text-[#6f819f]">No cover available</div>}
-              <div className="min-w-0">
-                <p className="mb-2 text-xs text-[#6f819f]">Result {(page - 1) * 10 + index + 1} from Google Books</p>
+              <div className="flex min-w-0 flex-1 flex-col">
                 <h2 className="text-2xl font-semibold [overflow-wrap:anywhere]">{book.title}</h2>
                 <p className="mt-2 text-sm">{book.authors.length ? book.authors.join(", ") : "Unknown author"}</p>
                 {book.publishedDate && <p className="mt-1 text-xs text-[#6f819f]">Published: {book.publishedDate}</p>}
                 <p className="mt-4 whitespace-pre-wrap text-sm leading-6 [overflow-wrap:anywhere]">{book.description || "No description available."}</p>
-                {book.infoLink && <a href={book.infoLink} onClick={() => rememberBook(book)} onAuxClick={event => { if (event.button === 1) rememberBook(book); }} target="_blank" rel="noopener noreferrer" className="mt-4 inline-block text-sm font-medium text-[#284dce] hover:underline">View on Google Books ↗</a>}
+                <div className="mt-5 flex flex-wrap items-center gap-3 border-t border-[#eaf0ff] pt-4">
+                  <button
+                    type="button"
+                    onClick={() => saveBook(book)}
+                    aria-label={savedIdentities.has(book.id || book.infoLink) ? `Unsave ${book.title}` : `Save ${book.title}`}
+                    aria-pressed={savedIdentities.has(book.id || book.infoLink)}
+                    title={savedIdentities.has(book.id || book.infoLink) ? "Click to unsave" : "Save this book"}
+                    disabled={!storageReady || !(book.id || book.infoLink) || (!savedIdentities.has(book.id || book.infoLink) && savedBooks.length >= MAX_SAVED_BOOKS)}
+                    className={`inline-flex min-h-10 items-center justify-center gap-2 rounded-lg border px-4 py-2 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#284dce] disabled:cursor-not-allowed ${savedIdentities.has(book.id || book.infoLink) ? "border-[#bce3d0] bg-[#e4f4eb] text-[#12734d] hover:border-[#8fc9ac] hover:bg-[#d1ecde]" : "border-[#284dce] bg-[#284dce] text-white hover:bg-[#1c3daa] disabled:opacity-50"}`}
+                  >
+                    <Icon name="book" className="h-4 w-4" />
+                    {savedIdentities.has(book.id || book.infoLink) ? "Saved" : "Save book"}
+                  </button>
+                  {book.infoLink && <a href={book.infoLink} onClick={() => rememberBook(book)} onAuxClick={event => { if (event.button === 1) rememberBook(book); }} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg border border-[#dce5f1] bg-white px-4 py-2 text-sm font-medium text-[#284dce] transition-colors hover:border-[#b8c8ef] hover:bg-[#eaf0ff] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#284dce]">View on Google Books <span aria-hidden="true">↗</span></a>}
+                </div>
               </div>
             </section>
           ))}
