@@ -9,6 +9,7 @@ import { Suspense, useEffect, useRef, useState, type FormEvent } from "react";
 import { useSearchParams } from "next/navigation";
 import { MAX_SAVED_BOOKS, recordViewedBook, removeSavedBook, saveViewedBook, type Book } from "@/lib/recently-viewed";
 import { useBooks } from "@/lib/use-books";
+import ApiOptions, { type BookSource } from "@/components/ui/api_options";
 
 export default function Search() {
     return (
@@ -48,7 +49,10 @@ function SearchContent({ initialQuery, initialType }: { initialQuery: string; in
         genre: "Search by genre, e.g. fantasy",
         all: "Search by title, author, or ISBN",
     };
-    const [books, setBooks] = useState<Book[]>([]);
+    const [source, setSource] = useState<BookSource>("google");
+    const [results, setResults] = useState<Partial<Record<BookSource, { books: Book[]; error?: string }>>>({});
+    const cache = useRef<{ key: string; results: Record<BookSource, { books: Book[]; error?: string }> } | null>(null);
+    const books = results[source]?.books ?? [];
     const [page, setPage] = useState(1);
     const [message, setMessage] = useState("");
     const [loading, setLoading] = useState(false);
@@ -101,22 +105,30 @@ function SearchContent({ initialQuery, initialType }: { initialQuery: string; in
         requestState.current = { busy: true, nextAllowedAt: Date.now() + 1000 };
         setCooldownUntil(requestState.current.nextAllowedAt);
         setLoading(true);
-        setBooks([]);
+        setResults({});
         setPage(1);
         setMessage("");
         try {
-            const response = await fetch(`/api/books?${new URLSearchParams({ q: text, type: searchType })}`, { cache: "no-store" });
-            const data = await response.json() as { books?: Book[]; error?: string };
-            if (!response.ok) {
-                if (response.status === 429) {
-                    requestState.current.nextAllowedAt = Date.now() + 1000;
-                    setCooldownUntil(requestState.current.nextAllowedAt);
-                }
-                setMessage(data.error ?? "Search failed. Please try again.");
+            const key = JSON.stringify([text, searchType]);
+            if (cache.current?.key === key) {
+                setResults(cache.current.results);
                 return;
             }
-            setBooks(data.books ?? []);
-            if (!data.books?.length) setMessage("No books found. Try another search term or search type.");
+            async function fetchSource(bookSource: BookSource) {
+                try {
+                    const params = new URLSearchParams({ q: text, type: searchType, source: bookSource });
+                    const response = await fetch(`/api/books?${params}`, { cache: "no-store" });
+                    const data = await response.json() as { books?: Book[]; error?: string };
+                    if (!response.ok) return { books: [], error: data.error ?? "Search failed." };
+                    return { books: data.books ?? [] };
+                } catch {
+                    return { books: [], error: "Couldn't connect to this book source." };
+                }
+            }
+            const [google, openlibrary, anilist] = await Promise.all([fetchSource("google"), fetchSource("openlibrary"), fetchSource("anilist")]);
+            const next = { google, openlibrary, anilist };
+            cache.current = { key, results: next };
+            setResults(next);
         } catch {
             setMessage("Couldn't connect to book search. Please try again.");
         } finally {
@@ -179,6 +191,7 @@ function SearchContent({ initialQuery, initialType }: { initialQuery: string; in
                 <Icon name="search" className="h-7 w-7" />
               </button>
             </form>
+            <ApiOptions value={source} onChange={(next) => { setSource(next); setPage(1); }} />
           </section>
           <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-[#6f819f]">
             <span>
@@ -195,7 +208,7 @@ function SearchContent({ initialQuery, initialType }: { initialQuery: string; in
             </Link>
           </div>
           <p role="status" className="mt-5 min-h-5 text-sm text-[#6f819f]">
-            {loading ? "Searching Google Books..." : message}
+            {loading ? "Searching book sources..." : message || results[source]?.error || (results[source] && books.length === 0 ? "No books found. Try another search term or search type." : "")}
           </p>
           <div
             ref={resultsRef}
@@ -287,7 +300,7 @@ function SearchContent({ initialQuery, initialType }: { initialQuery: string; in
                         rel="noopener noreferrer"
                         className="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg border border-[#dce5f1] bg-white px-4 py-2 text-sm font-medium text-[#284dce] transition-colors hover:border-[#b8c8ef] hover:bg-[#eaf0ff] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#284dce]"
                       >
-                        View on Google Books <span aria-hidden="true">↗</span>
+                        View book <span aria-hidden="true">↗</span>
                       </a>
                     )}
                   </div>

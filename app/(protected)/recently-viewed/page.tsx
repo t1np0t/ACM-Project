@@ -31,7 +31,7 @@ export default function RecentlyViewed() {
             {status === "ready" && books.length === 0 && (
               <div className="mt-6 rounded-xl border border-dashed border-[#dce5f1] bg-white p-10 text-center">
                 <p>No recently viewed books yet.</p>
-                <p className="mt-2 text-sm text-[#6f819f]">Open a result using “View on Google Books” on the search page to add it here.</p>
+                <p className="mt-2 text-sm text-[#6f819f]">Open a result using “View book” on the search page to add it here.</p>
                 <Link href="/search" className="mt-4 inline-block text-sm font-medium text-[#284dce] hover:underline">Search for books</Link>
               </div>
             )}
@@ -43,7 +43,7 @@ export default function RecentlyViewed() {
                     <h2 className="text-lg font-semibold [overflow-wrap:anywhere]">{book.title}</h2>
                     <p className="mt-1 text-sm text-[#6f819f]">{book.authors.join(", ") || "Unknown author"}</p>
                     {book.publishedDate && <p className="mt-1 text-xs text-[#6f819f]">Published: {book.publishedDate}</p>}
-                    {book.infoLink && <a href={book.infoLink} target="_blank" rel="noopener noreferrer" onClick={() => rememberBook(book)} onAuxClick={event => { if (event.button === 1) rememberBook(book); }} className="mt-3 inline-block text-sm font-medium text-[#284dce] hover:underline">View on Google Books ↗</a>}
+                    {book.infoLink && <a href={book.infoLink} target="_blank" rel="noopener noreferrer" onClick={() => rememberBook(book)} onAuxClick={event => { if (event.button === 1) rememberBook(book); }} className="mt-3 inline-block text-sm font-medium text-[#284dce] hover:underline">View book ↗</a>}
                   </div>
                 </article>
               ))}

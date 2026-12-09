@@ -8,6 +8,7 @@ import Topbar from "@/components/ui/topbar";
 import Icon from "@/components/ui/icons";
 import { recordViewedBook, type Book } from "@/lib/recently-viewed";
 import { useBooks } from "@/lib/use-books";
+import BookSuggestion from "@/components/ui/book-suggestion";
 
 export default function Dashboard() {
     const { books, userId, status } = useBooks("recentBooks");
@@ -70,7 +71,7 @@ export default function Dashboard() {
                                     <div className="min-w-0">
                                         <h3 className="text-sm leading-[19px] [overflow-wrap:anywhere]">{book.title}</h3>
                                         <p className="mt-1.5 text-[11px] text-[#798ba6]">{book.authors.join(", ") || "Unknown author"}</p>
-                                        <p className="mt-1 text-[9px] text-[#1648e8]">Google Books</p>
+                                        <p className="mt-1 text-[9px] text-[#1648e8]">{book.id.startsWith("openlibrary:") ? "Open Library" : book.id.startsWith("anilist:") ? "AniList" : "Google Books"}</p>
                                     </div>
                                 </Link>
                             ))}
@@ -78,30 +79,7 @@ export default function Dashboard() {
                     {message && <p role="status" className="mt-2 text-xs text-[#798ba6]">{message}</p>}
                 </section>
 
-                <section className="mt-[23px]">
-                    <div className="mb-3 flex items-center justify-between">
-                        <h2 className="text-lg">Picked for you <span className="ml-1 hidden text-[10px] text-[#798ba6] sm:inline">Inspired by your searches</span></h2>
-                        <a href="https://openlibrary.org/subjects/nature" className="flex items-center gap-2 text-xs font-medium text-[#1648e8] hover:underline">Explore more <Icon name="arrow" className="h-3.5 w-3.5" /></a>
-                    </div>
-                    <div className="min-h-[262px] rounded-[15px] border border-[#dce5f1] bg-white p-5">
-                        <div className="flex flex-col gap-[23px] sm:flex-row sm:items-center">
-                            <div className="flex h-[170px] w-[137px] shrink-0 items-center justify-center rounded-lg bg-[#e4f4eb]">
-                                <Image src="https://covers.openlibrary.org/b/isbn/9780393356687-M.jpg" alt="The Overstory book cover" width={91} height={141} unoptimized className="h-[141px] w-[91px] rounded-[2px] object-cover shadow-md" />
-                            </div>
-                            <div>
-                                <span className="inline-block rounded-full bg-[#e4f4eb] px-2.5 py-1 text-[8px] font-semibold text-[#12835a]">FOR YOUR LOVE OF NATURE WRITING</span>
-                                <h3 className="mt-2 text-2xl font-bold tracking-[-0.6px]">The Overstory</h3>
-                                <p className="mt-1.5 text-[11px] text-[#798ba6]">Richard Powers</p>
-                                <p className="mt-2 text-xs leading-[19px] text-[#798ba6]">Because you saved Braiding Sweetgrass. Discover an interconnected world of trees, people, and the stories that bind them.</p>
-                                <a href="https://openlibrary.org/isbn/9780393356687" className="mt-2 inline-flex items-center gap-2 text-xs font-medium text-[#1648e8] hover:underline">Explore this book <Icon name="arrow" className="h-3.5 w-3.5" /></a>
-                            </div>
-                        </div>
-                        <div className="mt-[19px] flex flex-wrap items-center gap-2 text-[8px]">
-                            <span className="mr-1 text-[10px] text-[#798ba6]">Your interests</span>
-                            {["Nature writing", "Literary fiction", "Creativity"].map(tag => <span key={tag} className="rounded-full bg-[#f3f6fb] px-2.5 py-1.5">{tag}</span>)}
-                        </div>
-                    </div>
-                </section>
+                <BookSuggestion />
 
                 <section id="book-assistant" className="mt-[23px] max-w-[326px] scroll-mt-6 rounded-[14px] bg-[#142e52] px-[21px] py-5 text-white">
                     <h2 className="flex items-center gap-2 text-base"><Icon name="sparkle" className="text-[#9ee7c3]" />Meet your book assistant</h2>
