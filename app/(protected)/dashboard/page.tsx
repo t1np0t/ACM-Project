@@ -1,16 +1,17 @@
 ﻿"use client";
 
-import { useMemo, useState, useSyncExternalStore } from "react";
+import { useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import Sidebar from "@/components/ui/sidebar";
 import Topbar from "@/components/ui/topbar";
 import Icon from "@/components/ui/icons";
-import { parseRecentBooks, readRecentBooksSnapshot, recordViewedBook, subscribeToRecentBooks, type Book } from "@/lib/recently-viewed";
+import { recordViewedBook, type Book } from "@/lib/recently-viewed";
+import { useBooks } from "@/lib/use-books";
 
 export default function Dashboard() {
-    const snapshot = useSyncExternalStore(subscribeToRecentBooks, readRecentBooksSnapshot, () => null);
-    const recentBooks = useMemo(() => parseRecentBooks(snapshot).slice(0, 3), [snapshot]);
+    const { books, userId, status } = useBooks("recentBooks");
+    const recentBooks = books.slice(0, 3);
     const [message, setMessage] = useState("");
     const [query, setQuery] = useState("");
     const [searchType, setSearchType] = useState("title");
@@ -22,7 +23,7 @@ export default function Dashboard() {
     };
 
     function rememberBook(book: Book) {
-        if (!recordViewedBook(book)) setMessage("Your browser couldn't update recently viewed books.");
+        if (userId) void recordViewedBook(userId, book).catch(() => setMessage("Couldn't update recently viewed books."));
     }
 
     return (
@@ -59,11 +60,11 @@ export default function Dashboard() {
                         <h2 className="text-base">Recently explored <span className="ml-1.5 hidden text-[10px] text-[#798ba6] sm:inline">Your latest finds</span></h2>
                         <Link href="/recently-viewed" className="flex items-center gap-2 text-xs font-medium text-[#1648e8] hover:underline">View recent <Icon name="arrow" className="h-3.5 w-3.5" /></Link>
                     </div>
-                    {snapshot === null ? <p role="status" className="rounded-xl border border-[#dce5f1] bg-white p-6 text-sm text-[#798ba6]">Loading recently explored books...</p>
-                        : snapshot === "unavailable" ? <p role="status" className="rounded-xl border border-[#dce5f1] bg-white p-6 text-sm text-[#798ba6]">Browser storage is unavailable. Allow local storage to see recently explored books.</p>
+                    {status === "loading" ? <p role="status" className="rounded-xl border border-[#dce5f1] bg-white p-6 text-sm text-[#798ba6]">Loading recently explored books...</p>
+                        : status === "error" ? <p role="status" className="rounded-xl border border-[#dce5f1] bg-white p-6 text-sm text-[#798ba6]">Couldn&apos;t load recently explored books.</p>
                         : recentBooks.length === 0 ? <div className="rounded-xl border border-dashed border-[#dce5f1] bg-white p-6 text-sm text-[#798ba6]">Your recently viewed books will appear here. <Link href="/search" className="text-[#1648e8] hover:underline">Find your next read.</Link></div>
                         : <div className="grid gap-4 md:grid-cols-3">
-                            {recentBooks.map((book, index) => (
+                            {recentBooks.map((book) => (
                                 <Link key={book.id || book.infoLink} href={book.infoLink ?? `/search?${new URLSearchParams({ q: book.title, type: "title" })}`} target={book.infoLink ? "_blank" : undefined} rel={book.infoLink ? "noopener noreferrer" : undefined} onClick={() => rememberBook(book)} onAuxClick={event => { if (event.button === 1) rememberBook(book); }} className="flex min-h-[153px] items-center gap-4 rounded-[15px] border border-[#dce5f1] bg-white p-[15px] transition-shadow hover:shadow-md">
                                     {book.thumbnail ? <Image src={book.thumbnail} alt={`${book.title} cover`} width={74} height={113} unoptimized className="h-[113px] w-[74px] shrink-0 rounded-[2px] object-contain shadow-md" /> : <span className="flex h-[113px] w-[74px] shrink-0 items-center justify-center rounded bg-[#eaf0ff] p-2 text-center text-[10px] text-[#798ba6]">No cover available</span>}
                                     <div className="min-w-0">

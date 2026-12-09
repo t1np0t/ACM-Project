@@ -5,21 +5,23 @@ import Topbar from "@/components/ui/topbar";
 import Image from "next/image";
 import Link from "next/link";
 import Icon from "@/components/ui/icons";
-import { useMemo, useState, useSyncExternalStore } from "react";
-import { MAX_SAVED_BOOKS, parseSavedBooks, readSavedBooksSnapshot, recordViewedBook, removeSavedBook, subscribeToSavedBooks, type Book } from "@/lib/recently-viewed";
+import { useState } from "react";
+import { MAX_SAVED_BOOKS, recordViewedBook, removeSavedBook, type Book } from "@/lib/recently-viewed";
+import { useBooks } from "@/lib/use-books";
 
 export default function SavedBooks() {
-    const snapshot = useSyncExternalStore(subscribeToSavedBooks, readSavedBooksSnapshot, () => null);
-    const books = useMemo(() => parseSavedBooks(snapshot), [snapshot]);
+    const { books, userId, status } = useBooks("savedBooks");
     const [message, setMessage] = useState("");
 
-    function removeBook(book: Book) {
+    async function removeBook(book: Book) {
+        if (!userId) return;
         if (!window.confirm(`Remove “${book.title}” from Saved Books?`)) return;
-        setMessage(removeSavedBook(book) ? "" : "Your browser couldn't remove this book. Please try again.");
+        try { await removeSavedBook(userId, book); setMessage(""); }
+        catch { setMessage("Couldn't remove this book. Please try again."); }
     }
 
     function rememberBook(book: Book) {
-        if (!recordViewedBook(book)) setMessage("The book link will open, but your browser couldn't update Recently Viewed.");
+        if (userId) void recordViewedBook(userId, book).catch(() => setMessage("The book link will open, but Recently Viewed couldn't be updated."));
     }
 
     return (
@@ -35,9 +37,9 @@ export default function SavedBooks() {
                     <span className="rounded-full bg-[#eaf0ff] px-3 py-1.5 text-xs font-medium text-[#284dce]">{books.length} / {MAX_SAVED_BOOKS} saved</span>
                 </div>
                 <p role="status" className="mt-4 min-h-5 text-sm text-[#6f819f]">
-                    {snapshot === null ? "Loading saved books..." : snapshot === "unavailable" ? "Browser storage is unavailable. Allow local storage to save books." : message}
+                    {status === "loading" ? "Loading saved books..." : status === "error" ? "Couldn't load saved books." : message}
                 </p>
-                {snapshot !== null && snapshot !== "unavailable" && books.length === 0 && (
+                {status === "ready" && books.length === 0 && (
                     <div className="mt-6 rounded-xl border border-dashed border-[#dce5f1] bg-white p-10 text-center">
                         <h2 className="font-semibold">Your next great read belongs here.</h2>
                         <p className="mt-2 text-sm text-[#6f819f]">Use the Save book button on a search result to start your collection.</p>

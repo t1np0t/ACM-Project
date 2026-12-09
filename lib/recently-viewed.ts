@@ -1,3 +1,6 @@
+import { doc, runTransaction, serverTimestamp, Timestamp } from "firebase/firestore";
+import { auth, db } from "@/lib/firebase";
+
 export type Book = {
     id: string;
     title: string;
@@ -8,134 +11,64 @@ export type Book = {
     infoLink: string | null;
 };
 
-const STORAGE_KEY = "shelf:recently-viewed";
-const CHANGED_EVENT = "shelf:recently-viewed-changed";
-const SAVED_STORAGE_KEY = "shelf:saved-books";
-const SAVED_CHANGED_EVENT = "shelf:saved-books-changed";
 export const MAX_RECENT_BOOKS = 6;
 export const MAX_SAVED_BOOKS = 10;
-
-export function subscribeToRecentBooks(callback: () => void) {
-    window.addEventListener("storage", callback);
-    window.addEventListener(CHANGED_EVENT, callback);
-    return () => {
-        window.removeEventListener("storage", callback);
-        window.removeEventListener(CHANGED_EVENT, callback);
-    };
-}
-
-export function readRecentBooksSnapshot() {
-    try {
-        return window.localStorage.getItem(STORAGE_KEY) ?? "[]";
-    } catch {
-        return "unavailable";
-    }
-}
+export type BookCollection = "savedBooks" | "recentBooks";
 
 function safeUrl(value: unknown): value is string | null {
     if (value === null) return true;
     if (typeof value !== "string") return false;
-    try {
-        return new URL(value).protocol === "https:";
-    } catch {
-        return false;
-    }
+    try { return new URL(value).protocol === "https:"; } catch { return false; }
 }
 
-export function parseRecentBooks(snapshot: string | null): Book[] {
-    return parseBooks(snapshot, MAX_RECENT_BOOKS);
+export function parseBook(value: unknown): Book | null {
+    if (!value || typeof value !== "object") return null;
+    const book = value as Record<string, unknown>;
+    if (typeof book.id !== "string" || typeof book.title !== "string" ||
+        !Array.isArray(book.authors) || !book.authors.every(author => typeof author === "string") ||
+        typeof book.publishedDate !== "string" || typeof book.description !== "string" ||
+        !safeUrl(book.thumbnail) || !safeUrl(book.infoLink) || !(book.id || book.infoLink)) return null;
+    return { id: book.id, title: book.title, authors: book.authors, publishedDate: book.publishedDate,
+        description: book.description, thumbnail: book.thumbnail, infoLink: book.infoLink };
 }
 
-export function parseSavedBooks(snapshot: string | null): Book[] {
-    return parseBooks(snapshot, MAX_SAVED_BOOKS);
-}
+function identity(book: Book) { return book.id || book.infoLink; }
 
-function parseBooks(snapshot: string | null, limit: number): Book[] {
-    if (!snapshot) return [];
-    try {
-        const data: unknown = JSON.parse(snapshot);
-        if (!Array.isArray(data)) return [];
-        const books: Book[] = [];
-        const seen = new Set<string>();
-        for (const book of data) {
-            if (!book || typeof book !== "object" ||
-                typeof book.id !== "string" || typeof book.title !== "string" ||
-                !Array.isArray(book.authors) || !book.authors.every((author: unknown) => typeof author === "string") ||
-                typeof book.publishedDate !== "string" || typeof book.description !== "string" ||
-                !safeUrl(book.thumbnail) || !safeUrl(book.infoLink)) continue;
-            const identity = book.id || book.infoLink;
-            if (!identity || seen.has(identity)) continue;
-            seen.add(identity);
-            books.push(book);
-            if (books.length === limit) break;
+async function updateBook(userId: string, book: Book, collectionName: BookCollection, remove = false) {
+    if (auth.currentUser?.uid !== userId) throw new Error("not-signed-in");
+    const valid = parseBook(book);
+    if (!valid) throw new Error("invalid-book");
+    const count = collectionName === "savedBooks" ? MAX_SAVED_BOOKS : MAX_RECENT_BOOKS;
+    await runTransaction(db, async transaction => {
+        const slots = Array.from({ length: count }, (_, index) => doc(db, "users", userId, collectionName, String(index)));
+        const snapshots = await Promise.all(slots.map(slot => transaction.get(slot)));
+        const existing = snapshots.find(snapshot => {
+            if (!snapshot.exists()) return false;
+            const data = snapshot.data();
+            return (data.id || data.infoLink) === identity(valid);
+        });
+        if (remove) {
+            if (existing) transaction.delete(existing.ref);
+            return;
         }
-        return books;
-    } catch {
-        return [];
-    }
+        const empty = snapshots.find(snapshot => !snapshot.exists());
+        if (collectionName === "savedBooks") {
+            const target = existing ?? empty;
+            if (!target) throw new Error("saved-book-limit");
+            transaction.set(target.ref, valid);
+            return;
+        }
+        const oldest = snapshots.filter(snapshot => snapshot.exists()).sort((a, b) => {
+            const first = a.data()?.viewedAt;
+            const second = b.data()?.viewedAt;
+            return (first instanceof Timestamp ? first.toMillis() : 0) - (second instanceof Timestamp ? second.toMillis() : 0);
+        })[0];
+        const target = existing ?? empty ?? oldest;
+        if (!target) throw new Error("no-recent-slot");
+        transaction.set(target.ref, { ...valid, viewedAt: serverTimestamp() });
+    });
 }
 
-export function recordViewedBook(book: Book): boolean {
-    try {
-        const current = parseRecentBooks(readRecentBooksSnapshot());
-        const identity = book.id || book.infoLink;
-        if (!identity) return false;
-        const next = [book, ...current.filter(item => (item.id || item.infoLink) !== identity)]
-            .slice(0, MAX_RECENT_BOOKS);
-        window.localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
-        window.dispatchEvent(new Event(CHANGED_EVENT));
-        return true;
-    } catch {
-        // Tracking must never prevent the external book link from opening.
-        return false;
-    }
-}
-
-export function saveViewedBook(book: Book) : boolean {
-    try {
-        const current = parseSavedBooks(readSavedBooksSnapshot());
-        const identity = book.id || book.infoLink;
-        if (!identity) return false;
-        const existing = current.some(item => (item.id || item.infoLink) === identity);
-        if (!existing && current.length >= MAX_SAVED_BOOKS) return false;
-        const next = existing
-            ? current.map(item => (item.id || item.infoLink) === identity ? book : item)
-            : [...current, book];
-        window.localStorage.setItem(SAVED_STORAGE_KEY, JSON.stringify(next));
-        window.dispatchEvent(new Event(SAVED_CHANGED_EVENT));
-        return true;
-    } catch {
-        return false;
-    }
-}
-
-export function subscribeToSavedBooks(callback: () => void) {
-    window.addEventListener("storage", callback);
-    window.addEventListener(SAVED_CHANGED_EVENT, callback);
-    return () => {
-        window.removeEventListener("storage", callback);
-        window.removeEventListener(SAVED_CHANGED_EVENT, callback);
-    };
-}
-
-export function readSavedBooksSnapshot() {
-    try {
-        return window.localStorage.getItem(SAVED_STORAGE_KEY) ?? "[]";
-    } catch {
-        return "unavailable";
-    }
-}
-
-export function removeSavedBook(book: Book): boolean {
-    try {
-        const identity = book.id || book.infoLink;
-        if (!identity) return false;
-        const next = parseSavedBooks(readSavedBooksSnapshot())
-            .filter(item => (item.id || item.infoLink) !== identity);
-        window.localStorage.setItem(SAVED_STORAGE_KEY, JSON.stringify(next));
-        window.dispatchEvent(new Event(SAVED_CHANGED_EVENT));
-        return true;
-    } catch {
-        return false;
-    }
-}
+export function saveViewedBook(userId: string, book: Book) { return updateBook(userId, book, "savedBooks"); }
+export function removeSavedBook(userId: string, book: Book) { return updateBook(userId, book, "savedBooks", true); }
+export function recordViewedBook(userId: string, book: Book) { return updateBook(userId, book, "recentBooks"); }

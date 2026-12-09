@@ -1,21 +1,30 @@
 ﻿"use client";
 
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { onAuthStateChanged } from "firebase/auth";
+import {
+    collection, 
+    doc, 
+    onSnapshot, 
+    runTransaction
+} from "firebase/firestore";
+import { auth, db } from "@/lib/firebase";
+
 import Sidebar from "@/components/ui/sidebar";
 import Topbar from "@/components/ui/topbar";
 
 const MAX_CHARACTERS = 2000;
 const MAX_TITLE_CHARACTERS = 100;
 const MAX_NOTES = 12;
-const STORAGE_KEY = "shelf:notes";
-const NOTES_CHANGED = "shelf:notes-changed";
+// const STORAGE_KEY = "shelf:notes";
+// const NOTES_CHANGED = "shelf:notes-changed";
 
 type Note = { id: string; text: string; title?: string };
 
 function noteName(note: Note, index: number) {
     return note.title?.trim() || `Note ${index + 1}`;
 }
-
+/*
 function subscribeToNotes(callback: () => void) {
     window.addEventListener("storage", callback);
     window.addEventListener(NOTES_CHANGED, callback);
@@ -51,6 +60,7 @@ function parseNotes(snapshot: string | null): Note[] | null {
         return null;
     }
 }
+*/
 
 function FullscreenNote({ note, title, onClose, onEdit, onDelete }: {
     note: Note;
@@ -104,11 +114,11 @@ function FullscreenNote({ note, title, onClose, onEdit, onDelete }: {
 }
 
 export default function Notes() {
-    const snapshot = useSyncExternalStore(subscribeToNotes, readStoredNotes, () => null);
-    const storedNotes = useMemo(() => parseNotes(snapshot), [snapshot]);
-    const notes = storedNotes ?? [];
-    const storageError = storedNotes === null;
-    const ready = snapshot !== null && !storageError;
+    const [notes, setNotes] = useState<Note[]>([]);
+    const [userId, setUserId] = useState<string | null>(null);
+    const [ready, setReady] = useState(false);
+    const [storageError, setStorageError] = useState(false);
+    const [saving, setSaving] = useState(false);
     const [isEditorOpen, setIsEditorOpen] = useState(false);
     const [noteText, setNoteText] = useState("");
     const [noteTitle, setNoteTitle] = useState("");
@@ -119,6 +129,55 @@ export default function Notes() {
     const toggleRef = useRef<HTMLButtonElement>(null);
     const viewedNote = notes.find(note => note.id === viewedId);
     const atLimit = notes.length >= MAX_NOTES;
+
+    useEffect(() => {
+        let unsubscribeNotes: (() => void) | undefined;
+        
+        const unsubscribeAUth = onAuthStateChanged(auth, (user) => {
+            unsubscribeNotes?.();
+            setNotes([]);
+            setReady(false);
+            setStorageError(false);
+            setUserId(user?.uid ?? null);
+
+            if (!user) return;
+            const notesRef = collection(db, "users", user.uid, "notes");
+
+            unsubscribeNotes = onSnapshot(
+                notesRef,
+                (snapshot) => {
+                    const loaded: Note[] = [];
+                    for (const item of snapshot.docs) {
+                        const data = item.data();
+
+                        if (
+                            typeof data.id !== "string" ||
+                            typeof data.text !== "string" ||
+                            typeof data.title !== "string"
+                        ) {
+                            setStorageError(true);
+                            setReady(false);
+                            return;
+                        }
+                        loaded.push({id: data.id, title: data.title, text: data.text});
+                    }
+                    setNotes(loaded);
+                    setStorageError(false);
+                    setReady(true);
+                },
+                (error) => {
+                    console.error("Error occured getting notes:", error);
+                    setStorageError(true);
+                    setReady(false);
+                }
+            )
+        })
+
+        return () => {
+            unsubscribeNotes?.();
+            unsubscribeAUth?.();
+        }
+    }, []);
 
     useEffect(() => {
         if (!["Note posted.", "Note updated.", "Note deleted."].includes(message)) return;
@@ -137,46 +196,84 @@ export default function Notes() {
         toggleRef.current?.focus();
     }
 
-    function saveNotes(nextNotes: Note[]) {
-        try {
-            window.localStorage.setItem(STORAGE_KEY, JSON.stringify(nextNotes));
-            window.dispatchEvent(new Event(NOTES_CHANGED));
-            return true;
-        } catch {
-            setMessage("Couldn't save your changes. Check that browser storage is available and try again.");
-            return false;
-        }
-    }
+    async function postNote() {
+      if (
+        !userId ||
+        !ready ||
+        saving ||
+        !noteText.trim() ||
+        noteText.length > MAX_CHARACTERS ||
+        noteTitle.length > MAX_TITLE_CHARACTERS
+      ) {
+        return;
+      }
 
-    function postNote() {
-        if (!ready || !noteText.trim() || noteText.length > MAX_CHARACTERS) return;
-        if (noteTitle.length > MAX_TITLE_CHARACTERS) {
-            setMessage(`Note names must be ${MAX_TITLE_CHARACTERS} characters or fewer.`);
+      const uid = userId;
+      const existingId = editingId;
+      const note: Note = {
+        id: existingId ?? crypto.randomUUID(),
+        text: noteText,
+        title: noteTitle.trim(),
+      };
+
+      setSaving(true);
+      setMessage("");
+
+      try {
+        await runTransaction(db, async (transaction) => {
+          const slots = Array.from({ length: MAX_NOTES }, (_, index) =>
+            doc(db, "users", uid, "notes", String(index)),
+          );
+
+          // All transaction reads must happen before any writes.
+          const snapshots = await Promise.all(
+            slots.map((slot) => transaction.get(slot)),
+          );
+
+          if (existingId) {
+            const existing = snapshots.find(
+              (snapshot) =>
+                snapshot.exists() && snapshot.data().id === existingId,
+            );
+
+            if (!existing) {
+              throw new Error("note-deleted");
+            }
+
+            transaction.set(existing.ref, note);
             return;
-        }
-        // Read again so a change in another tab cannot silently exceed the limit.
-        const current = parseNotes(readStoredNotes());
-        if (!current) {
-            setMessage("Couldn't read your saved notes. Your draft is still here.");
-            return;
-        }
-        if (editingId && !current.some(note => note.id === editingId)) {
-            setMessage("This note was deleted in another tab. Close the editor and create a new note.");
-            return;
-        }
-        if (!editingId && current.length >= MAX_NOTES) {
-            setMessage("You have 10 notes. Delete one before posting another.");
-            return;
-        }
-        const nextNotes = editingId
-            ? current.map(note => note.id === editingId ? { ...note, text: noteText, title: noteTitle.trim() } : note)
-            : [...current, { id: crypto.randomUUID(), text: noteText, title: noteTitle.trim() }];
-        if (!saveNotes(nextNotes)) return;
-        showSuccess(editingId ? "Note updated." : "Note posted.");
+          }
+
+          const empty = snapshots.find((snapshot) => !snapshot.exists());
+
+          if (!empty) {
+            throw new Error("note-limit");
+          }
+
+          transaction.set(empty.ref, note);
+        });
+
+        showSuccess(existingId ? "Note updated." : "Note posted.");
         setNoteText("");
         setNoteTitle("");
         setEditingId(null);
         closeEditor();
+      } catch (error) {
+        if (error instanceof Error && error.message === "note-limit") {
+          setMessage("You have 12 notes. Delete one before posting another.");
+        } else if (error instanceof Error && error.message === "note-deleted") {
+          setMessage(
+            "This note was deleted elsewhere. Your draft is still here.",
+          );
+        } else {
+          console.error("Couldn't save note:", error);
+          setMessage(
+            "Couldn't save your note. Check your connection and try again.",
+          );
+        }
+      } finally {
+        setSaving(false);
+      }
     }
 
     function editNote(note: Note) {
@@ -188,19 +285,50 @@ export default function Notes() {
         setIsEditorOpen(true);
     }
 
-    function deleteNote(note: Note) {
-        if (!window.confirm("Delete this note? This cannot be undone.")) return;
-        const current = parseNotes(readStoredNotes());
-        if (!current || !saveNotes(current.filter(item => item.id !== note.id))) return;
-        if (editingId === note.id) {
-            setEditingId(null);
-            setNoteText("");
-            setNoteTitle("");
-            setIsEditorOpen(false);
-        }
-        setViewedId(null);
-        showSuccess("Note deleted.");
+async function deleteNote(note: Note) {
+  if (!userId || saving) return;
+  if (!window.confirm("Delete this note? This cannot be undone.")) return;
+
+  const uid = userId;
+  setSaving(true);
+
+  try {
+    await runTransaction(db, async (transaction) => {
+      const slots = Array.from({ length: MAX_NOTES }, (_, index) =>
+        doc(db, "users", uid, "notes", String(index)),
+      );
+
+      const snapshots = await Promise.all(
+        slots.map((slot) => transaction.get(slot)),
+      );
+
+      const existing = snapshots.find(
+        (snapshot) => snapshot.exists() && snapshot.data().id === note.id,
+      );
+
+      if (existing) {
+        transaction.delete(existing.ref);
+      }
+    });
+
+    if (editingId === note.id) {
+      setEditingId(null);
+      setNoteText("");
+      setNoteTitle("");
+      setIsEditorOpen(false);
     }
+
+    setViewedId(null);
+    showSuccess("Note deleted.");
+  } catch (error) {
+    console.error("Couldn't delete note:", error);
+    setMessage(
+      "Couldn't delete your note. Check your connection and try again.",
+    );
+  } finally {
+    setSaving(false);
+  }
+}
 
     return (
         <div className="min-h-screen bg-[#f3f6fb] text-[#162f53] [color-scheme:light] lg:pl-49">
@@ -212,7 +340,7 @@ export default function Notes() {
                     <p className="text-sm text-[#6f819f]">{notes.length} / {MAX_NOTES} notes</p>
                 </div>
                 <p role="status" className="mb-4 min-h-5 text-sm text-[#6f819f]">
-                    {storageError ? "Couldn't load saved notes. Browser storage may be blocked or contain invalid data. Your existing data has not been overwritten."
+                    {storageError ? "Couldn't load saved notes."
                         : !ready ? "Loading notes..." : message || (atLimit ? "Note limit reached. You can still edit or delete existing notes." : "")}
                 </p>
                 {ready && notes.length === 0 && <p className="p-10 text-center text-sm text-[#6f819f]">No notes yet. Use the + button in the bottom right to write your first note.</p>}
@@ -259,20 +387,20 @@ export default function Notes() {
                             className="h-48 max-h-[40dvh] min-h-24 w-full resize-y rounded-lg border border-[#dce5f1] bg-white p-3 text-sm placeholder:text-[#798ba6] focus:border-[#284dce] focus:outline-none focus:ring-2 focus:ring-[#eaf0ff]" />
                         <div className="mt-3 flex items-center justify-between gap-3">
                             <p id="character-count" className={`text-xs ${noteText.length === MAX_CHARACTERS ? "text-red-700" : "text-[#6f819f]"}`}>{noteText.length.toLocaleString()} / 2,000 characters</p>
-                            <button type="button" onClick={postNote} disabled={!ready || !noteText.trim() || noteTitle.length > MAX_TITLE_CHARACTERS || (!editingId && atLimit)} className="rounded-lg bg-[#284dce] px-4 py-2 text-sm font-medium text-white hover:bg-[#1c3daa] disabled:cursor-not-allowed disabled:opacity-50">{editingId ? "Save changes" : "Post"}</button>
+                            <button type="button" onClick={postNote} disabled={saving || !ready || !noteText.trim() || noteTitle.length > MAX_TITLE_CHARACTERS || (!editingId && atLimit)} className="rounded-lg bg-[#284dce] px-4 py-2 text-sm font-medium text-white hover:bg-[#1c3daa] disabled:cursor-not-allowed disabled:opacity-50">{editingId ? "Save changes" : "Post"}</button>
                         </div>
                         {message && <p role="status" className="mt-2 text-xs text-[#6f819f]">{message}</p>}
                         {!editingId && atLimit && <p className="mt-2 text-xs text-red-700">Delete a note before posting another.</p>}
                     </section>
                 )}
-                <button ref={toggleRef} type="button" disabled={!ready || (atLimit && !isEditorOpen)}
+                <button ref={toggleRef} type="button" disabled={saving || !ready || (atLimit && !isEditorOpen)}
                     onClick={() => {
                         if (isEditorOpen) { closeEditor(); return; }
                         if (editingId) { setEditingId(null); setNoteText(""); setNoteTitle(""); }
                         setMessage("");
                         setIsEditorOpen(true);
                     }}
-                    aria-label={isEditorOpen ? "Close note editor" : atLimit ? "Maximum 10 notes reached" : "Open note editor"}
+                    aria-label={isEditorOpen ? "Close note editor" : atLimit ? "Maximum 12 notes reached" : "Open note editor"}
                     aria-expanded={isEditorOpen} aria-controls={isEditorOpen ? "note-editor" : undefined}
                     className="fixed right-6 bottom-6 z-30 flex h-14 w-14 items-center justify-center rounded-full bg-[#284dce] text-3xl text-white shadow-lg hover:bg-[#1c3daa] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#284dce] disabled:cursor-not-allowed disabled:opacity-50">
                     <span aria-hidden="true">{isEditorOpen ? "−" : "+"}</span>

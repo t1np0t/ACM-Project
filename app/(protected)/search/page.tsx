@@ -5,9 +5,10 @@ import Topbar from "@/components/ui/topbar";
 import Icon from "@/components/ui/icons"
 import Image from "next/image";
 import Link from "next/link";
-import { Suspense, useEffect, useMemo, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
+import { Suspense, useEffect, useRef, useState, type FormEvent } from "react";
 import { useSearchParams } from "next/navigation";
-import { MAX_SAVED_BOOKS, parseSavedBooks, readSavedBooksSnapshot, recordViewedBook, removeSavedBook, saveViewedBook, subscribeToSavedBooks, type Book } from "@/lib/recently-viewed";
+import { MAX_SAVED_BOOKS, recordViewedBook, removeSavedBook, saveViewedBook, type Book } from "@/lib/recently-viewed";
+import { useBooks } from "@/lib/use-books";
 
 export default function Search() {
     return (
@@ -26,10 +27,10 @@ function SearchFromUrl() {
 }
 
 function SearchContent({ initialQuery, initialType }: { initialQuery: string; initialType: string }) {
-    const savedSnapshot = useSyncExternalStore(subscribeToSavedBooks, readSavedBooksSnapshot, () => null);
-    const savedBooks = useMemo(() => parseSavedBooks(savedSnapshot), [savedSnapshot]);
+    const { books: savedBooks, userId, status } = useBooks("savedBooks");
     const savedIdentities = new Set(savedBooks.map(book => book.id || book.infoLink));
-    const storageReady = savedSnapshot !== null && savedSnapshot !== "unavailable";
+    const storageReady = status === "ready";
+    const [savingBook, setSavingBook] = useState(false);
     const [query, setQuery] = useState(initialQuery);
     const [searchType, setSearchType] = useState(initialType);
     const formRef = useRef<HTMLFormElement>(null);
@@ -58,28 +59,26 @@ function SearchContent({ initialQuery, initialType }: { initialQuery: string; in
     const visibleBooks = books.slice((page - 1) * 10, page * 10);
 
     function rememberBook(book: Book) {
-        if (!recordViewedBook(book)) {
-            setMessage("The book link will open, but your browser couldn't save it to Recently Viewed.");
-        }
+        if (userId) void recordViewedBook(userId, book).catch(() => setMessage("The book link will open, but Recently Viewed couldn't be updated."));
     }
 
-    function saveBook(book: Book) {
+    async function saveBook(book: Book) {
+        if (!userId || savingBook) return;
         const identity = book.id || book.infoLink;
-        const currentSaved = parseSavedBooks(readSavedBooksSnapshot());
-        if (currentSaved.some(item => (item.id || item.infoLink) === identity)) {
+        if (savedBooks.some(item => (item.id || item.infoLink) === identity)) {
             if (!window.confirm(`Remove “${book.title}” from Saved Books?`)) return;
-            setMessage(removeSavedBook(book)
-                ? ""
-                : "Your browser couldn't unsave this book. Please try again.");
-            return;
         }
-        if (saveViewedBook(book)) {
+        setSavingBook(true);
+        try {
+            if (savedBooks.some(item => (item.id || item.infoLink) === identity)) await removeSavedBook(userId, book);
+            else await saveViewedBook(userId, book);
             setMessage("");
-        } else {
-            const current = parseSavedBooks(readSavedBooksSnapshot());
-            setMessage(current.length >= MAX_SAVED_BOOKS
+        } catch (error) {
+            setMessage(error instanceof Error && error.message === "saved-book-limit"
                 ? `You can save up to ${MAX_SAVED_BOOKS} books. Remove a book from Saved Books to make room.`
-                : "Your browser couldn't save this book. Check that local storage is available.");
+                : "Couldn't update saved books. Please try again.");
+        } finally {
+            setSavingBook(false);
         }
     }
 
@@ -183,7 +182,7 @@ function SearchContent({ initialQuery, initialType }: { initialQuery: string; in
           </section>
           <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-[#6f819f]">
             <span>
-              {savedBooks.length} / {MAX_SAVED_BOOKS} books saved
+              {status === "error" ? "Couldn't load saved books." : `${savedBooks.length} / ${MAX_SAVED_BOOKS} books saved`}
               {savedBooks.length >= MAX_SAVED_BOOKS
                 ? " — remove a saved book to make room."
                 : ""}
@@ -265,7 +264,7 @@ function SearchContent({ initialQuery, initialType }: { initialQuery: string; in
                           : "Save this book"
                       }
                       disabled={
-                        !storageReady ||
+                        !storageReady || savingBook ||
                         !(book.id || book.infoLink) ||
                         (!savedIdentities.has(book.id || book.infoLink) &&
                           savedBooks.length >= MAX_SAVED_BOOKS)
