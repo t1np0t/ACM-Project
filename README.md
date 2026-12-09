@@ -1,36 +1,27 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+[Link to Project](https://acm-project-rose.vercel.app/dashboard)
+
+This project builds into a web app that can be used to search and save books utilizing the Google Books, Open Library, and AniList APIs.
+
+<img width="1898" height="719" alt="image" src="https://github.com/user-attachments/assets/8874eba9-b804-4911-9b30-5b2082812327" />
 
 ## Getting Started
 
-First, run the development server:
+Begin by cloning the repository to your local machine.
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+git clone https://github.com/t1np0t/ACM-Project.git
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Then, navigate to the project and install the dependencies.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+```bash
+npm install
+```
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+An .env file is needed to ensure that the project works properly. The `.env.example.` file can be copied and renamed to `.env.local`
 
-## Learn More
+## Environmental Variables
 
-To learn more about Next.js, take a look at the following resources:
+This project uses Firebase for the login and database, and the Google Books API to fetch results from Google Books. The keys for Firebase can be made at `https://console.firebase.google.com/`, and `https://console.cloud.google.com` for the Google Books API.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+To start the development server, run `npm run dev`
