@@ -144,12 +144,14 @@ function SearchContent({ initialQuery, initialType }: { initialQuery: string; in
               role="search"
               className="flex min-h-[66px] flex-wrap items-center gap-3 rounded-lg border border-[#dce5f1] bg-white py-[7px] pr-[7px] pl-5 focus-within:ring-2 focus-within:ring-[#284dce]/30"
             >
-              <label htmlFor="search-type" className="sr-only">Search by</label>
+              <label htmlFor="search-type" className="sr-only">
+                Search by
+              </label>
               <select
                 id="search-type"
                 name="type"
                 value={searchType}
-                onChange={event => setSearchType(event.target.value)}
+                onChange={(event) => setSearchType(event.target.value)}
                 disabled={loading}
                 className="min-h-10 w-full rounded-md border border-[#dce5f1] bg-white px-3 text-sm text-[#162f53] focus:outline-2 focus:outline-[#284dce] sm:w-auto"
               >
@@ -162,7 +164,7 @@ function SearchContent({ initialQuery, initialType }: { initialQuery: string; in
                 type="search"
                 name="q"
                 value={query}
-                onChange={event => setQuery(event.target.value)}
+                onChange={(event) => setQuery(event.target.value)}
                 required
                 maxLength={300}
                 aria-label={searchLabels[searchType]}
@@ -179,49 +181,156 @@ function SearchContent({ initialQuery, initialType }: { initialQuery: string; in
               </button>
             </form>
           </section>
-          <p role="status" className="mt-5 min-h-5 text-sm text-[#6f819f]">{loading ? "Searching Google Books..." : message}</p>
           <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-[#6f819f]">
-            <span>{savedBooks.length} / {MAX_SAVED_BOOKS} books saved{savedBooks.length >= MAX_SAVED_BOOKS ? " — remove a saved book to make room." : ""}</span>
-            <Link href="/saved-books" className="font-medium text-[#284dce] hover:underline">View saved books</Link>
+            <span>
+              {savedBooks.length} / {MAX_SAVED_BOOKS} books saved
+              {savedBooks.length >= MAX_SAVED_BOOKS
+                ? " — remove a saved book to make room."
+                : ""}
+            </span>
+            <Link
+              href="/saved-books"
+              className="font-medium text-[#284dce] hover:underline"
+            >
+              View saved books
+            </Link>
           </div>
-          <div ref={resultsRef} tabIndex={-1} aria-label="Book search results" className="scroll-mt-6 outline-none">
-          {books.length > 0 && <p role="status" className="mt-4 text-sm text-[#6f819f]">Showing {(page - 1) * 10 + 1}–{Math.min(page * 10, books.length)} of {books.length} results</p>}
-          {visibleBooks.map((book, index) => (
-            <section key={`${book.id}-${(page - 1) * 10 + index}`} aria-label={book.title} className="mt-4 flex flex-col gap-6 rounded-xl border border-[#dce5f1] bg-white p-6 text-[#162f53] sm:flex-row">
-              {book.thumbnail ? (
-                <Image src={book.thumbnail} alt={`${book.title} cover`} width={128} height={192} unoptimized className="h-48 w-32 shrink-0 rounded object-contain" />
-              ) : <div className="flex h-48 w-32 shrink-0 items-center justify-center rounded bg-[#eaf0ff] text-sm text-[#6f819f]">No cover available</div>}
-              <div className="flex min-w-0 flex-1 flex-col">
-                <h2 className="text-2xl font-semibold [overflow-wrap:anywhere]">{book.title}</h2>
-                <p className="mt-2 text-sm">{book.authors.length ? book.authors.join(", ") : "Unknown author"}</p>
-                {book.publishedDate && <p className="mt-1 text-xs text-[#6f819f]">Published: {book.publishedDate}</p>}
-                <p className="mt-4 whitespace-pre-wrap text-sm leading-6 [overflow-wrap:anywhere]">{book.description || "No description available."}</p>
-                <div className="mt-5 flex flex-wrap items-center gap-3 border-t border-[#eaf0ff] pt-4">
-                  <button
-                    type="button"
-                    onClick={() => saveBook(book)}
-                    aria-label={savedIdentities.has(book.id || book.infoLink) ? `Unsave ${book.title}` : `Save ${book.title}`}
-                    aria-pressed={savedIdentities.has(book.id || book.infoLink)}
-                    title={savedIdentities.has(book.id || book.infoLink) ? "Click to unsave" : "Save this book"}
-                    disabled={!storageReady || !(book.id || book.infoLink) || (!savedIdentities.has(book.id || book.infoLink) && savedBooks.length >= MAX_SAVED_BOOKS)}
-                    className={`inline-flex min-h-10 items-center justify-center gap-2 rounded-lg border px-4 py-2 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#284dce] disabled:cursor-not-allowed ${savedIdentities.has(book.id || book.infoLink) ? "border-[#bce3d0] bg-[#e4f4eb] text-[#12734d] hover:border-[#8fc9ac] hover:bg-[#d1ecde]" : "border-[#284dce] bg-[#284dce] text-white hover:bg-[#1c3daa] disabled:opacity-50"}`}
-                  >
-                    <Icon name="book" className="h-4 w-4" />
-                    {savedIdentities.has(book.id || book.infoLink) ? "Saved" : "Save book"}
-                  </button>
-                  {book.infoLink && <a href={book.infoLink} onClick={() => rememberBook(book)} onAuxClick={event => { if (event.button === 1) rememberBook(book); }} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg border border-[#dce5f1] bg-white px-4 py-2 text-sm font-medium text-[#284dce] transition-colors hover:border-[#b8c8ef] hover:bg-[#eaf0ff] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#284dce]">View on Google Books <span aria-hidden="true">↗</span></a>}
+          <p role="status" className="mt-5 min-h-5 text-sm text-[#6f819f]">
+            {loading ? "Searching Google Books..." : message}
+          </p>
+          <div
+            ref={resultsRef}
+            tabIndex={-1}
+            aria-label="Book search results"
+            className="scroll-mt-6 outline-none"
+          >
+            {books.length > 0 && (
+              <p role="status" className="mt-4 text-sm text-[#6f819f]">
+                Showing {(page - 1) * 10 + 1}–
+                {Math.min(page * 10, books.length)} of {books.length} results
+              </p>
+            )}
+            {visibleBooks.map((book, index) => (
+              <section
+                key={`${book.id}-${(page - 1) * 10 + index}`}
+                aria-label={book.title}
+                className="mt-4 flex flex-col gap-6 rounded-xl border border-[#dce5f1] bg-white p-6 text-[#162f53] sm:flex-row"
+              >
+                {book.thumbnail ? (
+                  <Image
+                    src={book.thumbnail}
+                    alt={`${book.title} cover`}
+                    width={128}
+                    height={192}
+                    unoptimized
+                    className="h-48 w-32 shrink-0 rounded object-contain"
+                  />
+                ) : (
+                  <div className="flex h-48 w-32 shrink-0 items-center justify-center rounded bg-[#eaf0ff] text-sm text-[#6f819f]">
+                    No cover available
+                  </div>
+                )}
+                <div className="flex min-w-0 flex-1 flex-col">
+                  <h2 className="text-2xl font-semibold [overflow-wrap:anywhere]">
+                    {book.title}
+                  </h2>
+                  <p className="mt-2 text-sm">
+                    {book.authors.length
+                      ? book.authors.join(", ")
+                      : "Unknown author"}
+                  </p>
+                  {book.publishedDate && (
+                    <p className="mt-1 text-xs text-[#6f819f]">
+                      Published: {book.publishedDate}
+                    </p>
+                  )}
+                  <p className="mt-4 whitespace-pre-wrap text-sm leading-6 [overflow-wrap:anywhere]">
+                    {book.description || "No description available."}
+                  </p>
+                  <div className="mt-5 flex flex-wrap items-center gap-3 border-t border-[#eaf0ff] pt-4">
+                    <button
+                      type="button"
+                      onClick={() => saveBook(book)}
+                      aria-label={
+                        savedIdentities.has(book.id || book.infoLink)
+                          ? `Unsave ${book.title}`
+                          : `Save ${book.title}`
+                      }
+                      aria-pressed={savedIdentities.has(
+                        book.id || book.infoLink,
+                      )}
+                      title={
+                        savedIdentities.has(book.id || book.infoLink)
+                          ? "Click to unsave"
+                          : "Save this book"
+                      }
+                      disabled={
+                        !storageReady ||
+                        !(book.id || book.infoLink) ||
+                        (!savedIdentities.has(book.id || book.infoLink) &&
+                          savedBooks.length >= MAX_SAVED_BOOKS)
+                      }
+                      className={`inline-flex min-h-10 items-center justify-center gap-2 rounded-lg border px-4 py-2 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#284dce] disabled:cursor-not-allowed ${savedIdentities.has(book.id || book.infoLink) ? "border-[#bce3d0] bg-[#e4f4eb] text-[#12734d] hover:border-[#8fc9ac] hover:bg-[#d1ecde]" : "border-[#284dce] bg-[#284dce] text-white hover:bg-[#1c3daa] disabled:opacity-50"}`}
+                    >
+                      <Icon name="book" className="h-4 w-4" />
+                      {savedIdentities.has(book.id || book.infoLink)
+                        ? "Saved"
+                        : "Save book"}
+                    </button>
+                    {book.infoLink && (
+                      <a
+                        href={book.infoLink}
+                        onClick={() => rememberBook(book)}
+                        onAuxClick={(event) => {
+                          if (event.button === 1) rememberBook(book);
+                        }}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg border border-[#dce5f1] bg-white px-4 py-2 text-sm font-medium text-[#284dce] transition-colors hover:border-[#b8c8ef] hover:bg-[#eaf0ff] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#284dce]"
+                      >
+                        View on Google Books <span aria-hidden="true">↗</span>
+                      </a>
+                    )}
+                  </div>
                 </div>
-              </div>
-            </section>
-          ))}
+              </section>
+            ))}
           </div>
           {pageCount > 0 && (
-            <nav aria-label="Search result pages" className="mt-8 flex flex-wrap items-center justify-center gap-2">
-              <button type="button" disabled={page === 1} onClick={() => changePage(page - 1)} className="rounded-lg border border-[#dce5f1] bg-white px-3 py-2 text-sm text-[#284dce] disabled:cursor-not-allowed disabled:opacity-40">Previous</button>
-              {Array.from({ length: pageCount }, (_, index) => index + 1).map(number => (
-                <button key={number} type="button" aria-label={`Page ${number}`} aria-current={page === number ? "page" : undefined} onClick={() => changePage(number)} className={`rounded-lg border px-3 py-2 text-sm ${page === number ? "border-[#284dce] bg-[#284dce] text-white" : "border-[#dce5f1] bg-white text-[#284dce] hover:bg-[#eaf0ff]"}`}>{number}</button>
-              ))}
-              <button type="button" disabled={page === pageCount} onClick={() => changePage(page + 1)} className="rounded-lg border border-[#dce5f1] bg-white px-3 py-2 text-sm text-[#284dce] disabled:cursor-not-allowed disabled:opacity-40">Next</button>
+            <nav
+              aria-label="Search result pages"
+              className="mt-8 flex flex-wrap items-center justify-center gap-2"
+            >
+              <button
+                type="button"
+                disabled={page === 1}
+                onClick={() => changePage(page - 1)}
+                className="rounded-lg border border-[#dce5f1] bg-white px-3 py-2 text-sm text-[#284dce] disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                Previous
+              </button>
+              {Array.from({ length: pageCount }, (_, index) => index + 1).map(
+                (number) => (
+                  <button
+                    key={number}
+                    type="button"
+                    aria-label={`Page ${number}`}
+                    aria-current={page === number ? "page" : undefined}
+                    onClick={() => changePage(number)}
+                    className={`rounded-lg border px-3 py-2 text-sm ${page === number ? "border-[#284dce] bg-[#284dce] text-white" : "border-[#dce5f1] bg-white text-[#284dce] hover:bg-[#eaf0ff]"}`}
+                  >
+                    {number}
+                  </button>
+                ),
+              )}
+              <button
+                type="button"
+                disabled={page === pageCount}
+                onClick={() => changePage(page + 1)}
+                className="rounded-lg border border-[#dce5f1] bg-white px-3 py-2 text-sm text-[#284dce] disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                Next
+              </button>
             </nav>
           )}
         </main>

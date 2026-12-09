@@ -15,7 +15,7 @@ export default function Sidebar() {
           <span className="h-9 w-9 flex items-center justify-center rounded-lg bg-[#284dce] text-white">
             <Icon name="book" />
           </span>
-          test
+          Shelf
         </Link>
         <nav className="space-y-2">
           {[

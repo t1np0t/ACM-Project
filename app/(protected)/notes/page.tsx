@@ -6,9 +6,9 @@ import Topbar from "@/components/ui/topbar";
 
 const MAX_CHARACTERS = 2000;
 const MAX_TITLE_CHARACTERS = 100;
-const MAX_NOTES = 9;
-const STORAGE_KEY = "acm-project:notes";
-const NOTES_CHANGED = "acm-project:notes-changed";
+const MAX_NOTES = 12;
+const STORAGE_KEY = "shelf:notes";
+const NOTES_CHANGED = "shelf:notes-changed";
 
 type Note = { id: string; text: string; title?: string };
 

@@ -8,10 +8,10 @@ export type Book = {
     infoLink: string | null;
 };
 
-const STORAGE_KEY = "acm-project:recently-viewed";
-const CHANGED_EVENT = "acm-project:recently-viewed-changed";
-const SAVED_STORAGE_KEY = "acm-project:saved-books";
-const SAVED_CHANGED_EVENT = "acm-project:saved-books-changed";
+const STORAGE_KEY = "shelf:recently-viewed";
+const CHANGED_EVENT = "shelf:recently-viewed-changed";
+const SAVED_STORAGE_KEY = "shelf:saved-books";
+const SAVED_CHANGED_EVENT = "shelf:saved-books-changed";
 export const MAX_RECENT_BOOKS = 6;
 export const MAX_SAVED_BOOKS = 10;
 

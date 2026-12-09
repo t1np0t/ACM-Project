@@ -79,7 +79,7 @@ export default function Dashboard() {
 
                 <section className="mt-[23px]">
                     <div className="mb-3 flex items-center justify-between">
-                        <h2 className="text-lg">Picked for you <span className="ml-1 hidden text-[10px] text-[#798ba6] sm:inline">Inspired by your shelf</span></h2>
+                        <h2 className="text-lg">Picked for you <span className="ml-1 hidden text-[10px] text-[#798ba6] sm:inline">Inspired by your searches</span></h2>
                         <a href="https://openlibrary.org/subjects/nature" className="flex items-center gap-2 text-xs font-medium text-[#1648e8] hover:underline">Explore more <Icon name="arrow" className="h-3.5 w-3.5" /></a>
                     </div>
                     <div className="min-h-[262px] rounded-[15px] border border-[#dce5f1] bg-white p-5">
